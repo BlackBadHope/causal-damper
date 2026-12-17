@@ -1,0 +1,305 @@
+{
+  "generated_at_utc": "2026-11-30T12:23:30.892Z",
+  "repos": [
+    {
+      "repo": "anomalyco/opencode",
+      "stars": 230134,
+      "analyzed_at_utc": "2026-11-30T12:22:51.900Z",
+      "sample": {
+        "total_prs_fetched": 60,
+        "detailed_prs_with_diffs": 25,
+        "merged_in_sample": 11,
+        "closed_unmerged_in_sample": 9,
+        "open_in_sample": 40
+      },
+      "agent_footprint": {
+        "agent_or_bot_prs": 4,
+        "agent_share_pct": 6.7,
+        "coding_agent_bot_prs": 2,
+        "ai_attributed_prs": 2,
+        "dep_or_mirror_bot_prs": 0,
+        "agent_merged": 2,
+        "agent_closed_unmerged": 0,
+        "agent_abandon_rate": 0,
+        "overall_abandon_rate": 0.45
+      },
+      "causal_damper_metrics": {
+        "explicit_reverts": 0,
+        "revert_prs": [],
+        "oscillation_pairs_48h": 0,
+        "exact_hunk_overlap_pairs_48h": 0,
+        "endogenous_churn_alpha": 0,
+        "zombie_green_unreviewed_merged": 11,
+        "zombie_green_sample_size": 11,
+        "zombie_green_pct": 100,
+        "agent_zombie_green": "2/2",
+        "gross_merged_detailed": 11,
+        "net_effective_merged": 11,
+        "net_to_gross_ratio": 1
+      },
+      "thrashing_file_hotspots": [
+        {
+          "file": "packages/app/e2e/regression/composer.spec.ts",
+          "touches": 4
+        },
+        {
+          "file": "packages/app/src/providers/models/select-dialog.tsx",
+          "touches": 3
+        }
+      ],
+      "top_hunk_oscillations": []
+    },
+    {
+      "repo": "openai/codex",
+      "stars": 136860,
+      "analyzed_at_utc": "2026-11-30T12:23:02.580Z",
+      "sample": {
+        "total_prs_fetched": 60,
+        "detailed_prs_with_diffs": 25,
+        "merged_in_sample": 42,
+        "closed_unmerged_in_sample": 0,
+        "open_in_sample": 18
+      },
+      "agent_footprint": {
+        "agent_or_bot_prs": 1,
+        "agent_share_pct": 1.7,
+        "coding_agent_bot_prs": 1,
+        "ai_attributed_prs": 0,
+        "dep_or_mirror_bot_prs": 43,
+        "agent_merged": 0,
+        "agent_closed_unmerged": 0,
+        "agent_abandon_rate": 0,
+        "overall_abandon_rate": 0
+      },
+      "causal_damper_metrics": {
+        "explicit_reverts": 0,
+        "revert_prs": [],
+        "oscillation_pairs_48h": 0,
+        "exact_hunk_overlap_pairs_48h": 0,
+        "endogenous_churn_alpha": 0,
+        "zombie_green_unreviewed_merged": 0,
+        "zombie_green_sample_size": 0,
+        "zombie_green_pct": 0,
+        "agent_zombie_green": "0/0",
+        "gross_merged_detailed": 0,
+        "net_effective_merged": 0,
+        "net_to_gross_ratio": 1
+      },
+      "thrashing_file_hotspots": [
+        {
+          "file": "codex-rs/tui/src/local_settings.rs",
+          "touches": 4
+        },
+        {
+          "file": "codex-rs/tui/src/local_settings_tests.rs",
+          "touches": 4
+        },
+        {
+          "file": "codex-rs/tui/src/lib.rs",
+          "touches": 3
+        }
+      ],
+      "top_hunk_oscillations": []
+    },
+    {
+      "repo": "openclaw/openclaw",
+      "stars": 395455,
+      "analyzed_at_utc": "2026-11-30T12:23:11.353Z",
+      "sample": {
+        "total_prs_fetched": 60,
+        "detailed_prs_with_diffs": 24,
+        "merged_in_sample": 19,
+        "closed_unmerged_in_sample": 0,
+        "open_in_sample": 41
+      },
+      "agent_footprint": {
+        "agent_or_bot_prs": 26,
+        "agent_share_pct": 43.3,
+        "coding_agent_bot_prs": 24,
+        "ai_attributed_prs": 2,
+        "dep_or_mirror_bot_prs": 0,
+        "agent_merged": 5,
+        "agent_closed_unmerged": 0,
+        "agent_abandon_rate": 0,
+        "overall_abandon_rate": 0
+      },
+      "causal_damper_metrics": {
+        "explicit_reverts": 1,
+        "revert_prs": [
+          {
+            "number": 209195,
+            "title": "revert: hidden follow-up after child runs settle (2026.12.1)",
+            "author": "obviyus",
+            "url": "https://github.com/openclaw/openclaw/pull/209195"
+          }
+        ],
+        "oscillation_pairs_48h": 1,
+        "exact_hunk_overlap_pairs_48h": 1,
+        "endogenous_churn_alpha": 0.042,
+        "zombie_green_unreviewed_merged": 3,
+        "zombie_green_sample_size": 3,
+        "zombie_green_pct": 100,
+        "agent_zombie_green": "3/3",
+        "gross_merged_detailed": 3,
+        "net_effective_merged": 3,
+        "net_to_gross_ratio": 1
+      },
+      "thrashing_file_hotspots": [],
+      "top_hunk_oscillations": [
+        {
+          "pr_a": 208979,
+          "pr_b": 209195,
+          "url_a": "https://github.com/openclaw/openclaw/pull/208979",
+          "url_b": "https://github.com/openclaw/openclaw/pull/209195",
+          "title_a": "fix(qa): keep completed tool results through the final check",
+          "title_b": "revert: hidden follow-up after child runs settle (2026.12.1)",
+          "author_a": "roboclaw-bot",
+          "author_b": "obviyus",
+          "same_author": false,
+          "involves_agent": true,
+          "dt_hours": 4.06,
+          "hunk_overlap": true,
+          "overlapping_files": [
+            {
+              "file": "extensions/qa-lab/src/providers/mock-openai/mock-openai-contracts.ts",
+              "hunk_overlap": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "OpenHands/OpenHands",
+      "stars": 94602,
+      "analyzed_at_utc": "2026-11-30T12:23:20.737Z",
+      "sample": {
+        "total_prs_fetched": 60,
+        "detailed_prs_with_diffs": 25,
+        "merged_in_sample": 23,
+        "closed_unmerged_in_sample": 13,
+        "open_in_sample": 24
+      },
+      "agent_footprint": {
+        "agent_or_bot_prs": 3,
+        "agent_share_pct": 5,
+        "coding_agent_bot_prs": 2,
+        "ai_attributed_prs": 1,
+        "dep_or_mirror_bot_prs": 15,
+        "agent_merged": 0,
+        "agent_closed_unmerged": 0,
+        "agent_abandon_rate": 0,
+        "overall_abandon_rate": 0.361
+      },
+      "causal_damper_metrics": {
+        "explicit_reverts": 0,
+        "revert_prs": [],
+        "oscillation_pairs_48h": 0,
+        "exact_hunk_overlap_pairs_48h": 0,
+        "endogenous_churn_alpha": 0,
+        "zombie_green_unreviewed_merged": 3,
+        "zombie_green_sample_size": 7,
+        "zombie_green_pct": 42.9,
+        "agent_zombie_green": "0/0",
+        "gross_merged_detailed": 7,
+        "net_effective_merged": 7,
+        "net_to_gross_ratio": 1
+      },
+      "thrashing_file_hotspots": [
+        {
+          "file": "package.json",
+          "touches": 16
+        }
+      ],
+      "top_hunk_oscillations": []
+    },
+    {
+      "repo": "cline/cline",
+      "stars": 71998,
+      "analyzed_at_utc": "2026-11-30T12:23:30.889Z",
+      "sample": {
+        "total_prs_fetched": 60,
+        "detailed_prs_with_diffs": 25,
+        "merged_in_sample": 11,
+        "closed_unmerged_in_sample": 9,
+        "open_in_sample": 40
+      },
+      "agent_footprint": {
+        "agent_or_bot_prs": 10,
+        "agent_share_pct": 16.7,
+        "coding_agent_bot_prs": 0,
+        "ai_attributed_prs": 10,
+        "dep_or_mirror_bot_prs": 2,
+        "agent_merged": 2,
+        "agent_closed_unmerged": 3,
+        "agent_abandon_rate": 0.6,
+        "overall_abandon_rate": 0.45
+      },
+      "causal_damper_metrics": {
+        "explicit_reverts": 0,
+        "revert_prs": [],
+        "oscillation_pairs_48h": 1,
+        "exact_hunk_overlap_pairs_48h": 1,
+        "endogenous_churn_alpha": 0.04,
+        "zombie_green_unreviewed_merged": 1,
+        "zombie_green_sample_size": 11,
+        "zombie_green_pct": 9.1,
+        "agent_zombie_green": "0/2",
+        "gross_merged_detailed": 11,
+        "net_effective_merged": 10,
+        "net_to_gross_ratio": 0.909
+      },
+      "thrashing_file_hotspots": [
+        {
+          "file": "apps/cli/script/compile-binary.ts",
+          "touches": 4
+        },
+        {
+          "file": "apps/examples/desktop-app/sidecar/commands.ts",
+          "touches": 3
+        },
+        {
+          "file": "sdk/ARCHITECTURE.md",
+          "touches": 3
+        },
+        {
+          "file": "apps/cli/script/build.ts",
+          "touches": 3
+        },
+        {
+          "file": "apps/cli/script/postinstall.mjs",
+          "touches": 3
+        },
+        {
+          "file": "sdk/packages/core/package.json",
+          "touches": 3
+        },
+        {
+          "file": "scripts/third-party-notices/index.ts",
+          "touches": 3
+        }
+      ],
+      "top_hunk_oscillations": [
+        {
+          "pr_a": 15868,
+          "pr_b": 15870,
+          "url_a": "https://github.com/cline/cline/pull/15868",
+          "url_b": "https://github.com/cline/cline/pull/15870",
+          "title_a": "chore(deps-dev): bump skills from 1.7.2 to 1.9.0",
+          "title_b": "Fix bundled licenses [SEC-228]",
+          "author_a": "dependabot[bot]",
+          "author_b": "BarreiroT",
+          "same_author": false,
+          "involves_agent": false,
+          "dt_hours": 1.96,
+          "hunk_overlap": true,
+          "overlapping_files": [
+            {
+              "file": "sdk/packages/core/package.json",
+              "hunk_overlap": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

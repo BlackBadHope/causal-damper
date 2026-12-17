@@ -1,0 +1,31 @@
+{
+  "name": "causal-damper",
+  "version": "0.1.0",
+  "description": "Zero-dependency read-only GitHub PR forensics CLI measuring AI-agent PR abandonment, hunk-level thrashing, bot reverts, and unreviewed merges.",
+  "type": "module",
+  "bin": {
+    "causal-damper": "./analyze_repo.mjs"
+  },
+  "scripts": {
+    "test": "node test_smoke.mjs",
+    "demo": "node analyze_repo.mjs openclaw/openclaw cline/cline --prs 60 --detail 25"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": [
+    "ai-agents",
+    "github",
+    "pull-requests",
+    "ci-cd",
+    "code-churn",
+    "devsecops",
+    "agent-governance"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BlackBadHope/causal-damper.git"
+  },
+  "homepage": "https://github.com/BlackBadHope/causal-damper#readme"
+}
