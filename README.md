@@ -4,6 +4,9 @@
 
 No npm installs. No tokens to configure beyond `gh auth status`. Read-only by design.
 
+> **Interactive Web Workbench (Zero Login):** Audit any public GitHub repo live in your browser at **[prburn.pages.dev](https://prburn.pages.dev)** — powered by the open-source **[PRBurn](https://github.com/BlackBadHope/prburn)** engine (800-PR flagship benchmark + drop-in CI guardrails).
+
+
 ## Quickstart (1 command)
 
 Requires **Node.js >= 20** and authenticated [GitHub CLI (`gh`)](https://cli.github.com/).
