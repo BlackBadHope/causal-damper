@@ -1,5 +1,6 @@
 import { classifyGhError, createGhClient, fetchPaginatedPulls } from './github-client.mjs';
 import { classifyAuthor, isBotUser, isFixLikeTitle, isNoiseFile, isRevertTitle } from './classifier.mjs';
+import { evaluateCiState } from './ci-status.mjs';
 import { hunksOverlap, parseHunkRanges } from './hunks.mjs';
 
 export async function runWithPool(items, concurrency, fn) {
@@ -59,6 +60,7 @@ export async function analyzeRepo(
       detail_failed: false,
       human_approvals: null,
       bot_reviews: null,
+      ci_state: 'unknown',
     };
   });
 
@@ -73,11 +75,23 @@ export async function analyzeRepo(
   await runWithPool(detailTargets, concurrency, async (pr) => {
     const filesEndpoint = `repos/${repo}/pulls/${pr.number}/files?per_page=100`;
     const reviewsEndpoint = `repos/${repo}/pulls/${pr.number}/reviews?per_page=50`;
+    const shouldCheckCi = pr.merged && pr.agent_class !== 'dep_or_mirror_bot' && Boolean(pr.head_sha);
+    const checkRunsEndpoint = shouldCheckCi
+      ? `repos/${repo}/commits/${pr.head_sha}/check-runs?per_page=100`
+      : null;
+    const statusEndpoint = shouldCheckCi
+      ? `repos/${repo}/commits/${pr.head_sha}/status`
+      : null;
     try {
-      const [filesRes, reviewsRes] = await Promise.all([
+      const requests = [
         apiClient.requestJson(filesEndpoint),
         apiClient.requestJson(reviewsEndpoint),
-      ]);
+      ];
+      if (shouldCheckCi) {
+        requests.push(apiClient.requestJson(checkRunsEndpoint));
+        requests.push(apiClient.requestJson(statusEndpoint));
+      }
+      const [filesRes, reviewsRes, checkRunsRes, statusRes] = await Promise.all(requests);
       const files = filesRes.data;
       const reviews = reviewsRes.data;
       if (!Array.isArray(files) || !Array.isArray(reviews)) {
@@ -106,10 +120,14 @@ export async function analyzeRepo(
       }
       pr.human_approvals = humanApprovers.size;
       pr.bot_reviews = botReviewers.size;
+      if (shouldCheckCi) {
+        pr.ci_state = evaluateCiState(checkRunsRes?.data, statusRes?.data).state;
+      }
       pr.detail_fetched = true;
     } catch (err) {
       const classified = classifyGhError(err, err?.endpoint || filesEndpoint);
       pr.files = [];
+      pr.ci_state = 'unknown';
       pr.detail_failed = true;
       apiErrors.push({
         pr_number: pr.number,
@@ -210,9 +228,15 @@ export async function analyzeRepo(
   const detailedMerged = detailed.filter(
     (p) => p.merged && p.human_approvals !== null && p.agent_class !== 'dep_or_mirror_bot',
   );
-  const zombieGreenMerged = detailedMerged.filter((p) => p.human_approvals === 0);
+  const mergedWithoutReview = detailedMerged.filter((p) => p.human_approvals === 0);
+  const zombieGreenMerged = mergedWithoutReview.filter((p) => p.ci_state === 'green');
+  const zombieGreenCiBreakdown = { green: 0, red: 0, pending: 0, none: 0, neutral: 0, unknown: 0 };
+  for (const p of mergedWithoutReview) {
+    const key = Object.prototype.hasOwnProperty.call(zombieGreenCiBreakdown, p.ci_state) ? p.ci_state : 'unknown';
+    zombieGreenCiBreakdown[key] += 1;
+  }
   const agentDetailedMerged = detailedMerged.filter(isCodingAgent);
-  const agentZombieGreen = agentDetailedMerged.filter((p) => p.human_approvals === 0);
+  const agentZombieGreen = agentDetailedMerged.filter((p) => p.human_approvals === 0 && p.ci_state === 'green');
 
   const hunkHitPairs = hunkOscillations.filter((o) => o.hunk_overlap);
   const alphaEndogenous = detailed.length > 0 ? Number((churnedPrNums.size / detailed.length).toFixed(3)) : 0;
@@ -283,12 +307,19 @@ export async function analyzeRepo(
       oscillation_pairs_48h: hunkOscillations.length,
       exact_hunk_overlap_pairs_48h: hunkHitPairs.length,
       endogenous_churn_alpha: alphaEndogenous,
+      merged_without_review: mergedWithoutReview.length,
+      merged_without_review_pct:
+        detailedMerged.length > 0
+          ? Number(((mergedWithoutReview.length / detailedMerged.length) * 100).toFixed(1))
+          : 0,
+      ci_green_merged_without_review: zombieGreenMerged.length,
       zombie_green_unreviewed_merged: zombieGreenMerged.length,
       zombie_green_sample_size: detailedMerged.length,
       zombie_green_pct:
         detailedMerged.length > 0
           ? Number(((zombieGreenMerged.length / detailedMerged.length) * 100).toFixed(1))
           : 0,
+      zombie_green_ci_breakdown: zombieGreenCiBreakdown,
       agent_zombie_green: `${agentZombieGreen.length}/${agentDetailedMerged.length}`,
       gross_merged_detailed: grossMerged,
       net_effective_merged: netEffectiveMerged,
