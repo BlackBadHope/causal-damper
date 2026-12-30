@@ -68,9 +68,22 @@ export function classifyGhError(err, endpoint = '') {
   if (err?.errorType) {
     return new GitHubApiError(message, { errorType: err.errorType, status, endpoint });
   }
-  const combinedText = `${message}\n${stdout}`;
+  let headerBlock = '';
+  let body = stdout;
+  while (/^HTTP\/\d(?:\.\d)?\s+\d{3}/i.test(body)) {
+    const sepMatch = body.match(/\r?\n\r?\n/);
+    if (!sepMatch) {
+      headerBlock = body;
+      body = '';
+      break;
+    }
+    headerBlock = body.slice(0, sepMatch.index);
+    body = body.slice(sepMatch.index + sepMatch[0].length);
+  }
+  const hasRateLimitHeader = /^x-ratelimit-remaining:\s*0\b|^retry-after:/im.test(headerBlock);
   const isRateLimitSignal =
-    /rate[\s-]?limit|x-ratelimit-remaining:\s*0\b|secondary\s+rate\s+limit|abuse\s+detection/i.test(combinedText);
+    hasRateLimitHeader ||
+    /\brate[\s-]limit\b|secondary\s+rate\s+limit|abuse\s+detection/i.test(`${message}\n${body}`);
   if (status === 429 || (status === 403 && isRateLimitSignal)) {
     return new GitHubApiError(message, { errorType: 'rate_limit', status, endpoint });
   }

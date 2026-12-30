@@ -142,35 +142,34 @@ export async function analyzeRepo(
           };
         });
       const DECISIVE_REVIEW_STATES = new Set(['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED']);
-      const orderedReviews = reviews
-        .map((review, index) => {
-          const rawTs = review?.submitted_at || review?.created_at || null;
-          const ts = rawTs ? Date.parse(rawTs) : NaN;
-          return { review, index, ts: Number.isFinite(ts) ? ts : null };
-        })
-        .sort((a, b) => {
-          if (a.ts !== null && b.ts !== null && a.ts !== b.ts) {
-            return a.ts - b.ts;
-          }
-          return a.index - b.index;
-        });
       const latestHumanDecision = new Map();
       const botReviewers = new Set();
       const authorLower = String(pr.author || '').toLowerCase();
-      for (const { review: r } of orderedReviews) {
-        if (!r || typeof r !== 'object') continue;
-        const login = r.user?.login || '';
+      const decisiveHumanReviews = [];
+      for (let index = 0; index < reviews.length; index++) {
+        const review = reviews[index];
+        if (!review || typeof review !== 'object') continue;
+        const login = review.user?.login || '';
         if (!login) continue;
-        if (isBotUser(r.user)) {
+        if (isBotUser(review.user)) {
           botReviewers.add(login);
           continue;
         }
         const loginLower = login.toLowerCase();
         if (loginLower === authorLower) continue;
-        const state = String(r.state || '').toUpperCase();
-        if (DECISIVE_REVIEW_STATES.has(state)) {
-          latestHumanDecision.set(loginLower, state);
-        }
+        const state = String(review.state || '').toUpperCase();
+        if (!DECISIVE_REVIEW_STATES.has(state)) continue;
+        const rawTs = review.submitted_at || review.created_at || null;
+        const ts = rawTs ? Date.parse(rawTs) : NaN;
+        decisiveHumanReviews.push({ loginLower, state, index, ts: Number.isFinite(ts) ? ts : null });
+      }
+      decisiveHumanReviews.sort((a, b) => {
+        if ((a.ts === null) !== (b.ts === null)) return a.ts === null ? 1 : -1;
+        if (a.ts !== null && a.ts !== b.ts) return a.ts - b.ts;
+        return a.index - b.index;
+      });
+      for (const { loginLower, state } of decisiveHumanReviews) {
+        latestHumanDecision.set(loginLower, state);
       }
       let humanApprovals = 0;
       for (const state of latestHumanDecision.values()) {
