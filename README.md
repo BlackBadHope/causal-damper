@@ -43,6 +43,27 @@ acme/example-repo (1250★) [ESTIMATE] | Sample=60/60 (30 detailed) | Period=202
 
 When API or pagination errors cause any skipped PRs, `[INCOMPLETE]` is appended immediately after `[ESTIMATE]`. All CLI text, Markdown, and JSON outputs are explicitly labeled as heuristic estimates based on the sampled PR window.
 
+## Live Paginated Run (>100 PRs, Post-Hardening, `2026-12-30`)
+
+Verified multi-page live scan (`pages_fetched: 2`, `--prs 120 --detail 10`) against `cli/cli` executed on `2026-12-30T20:54:43Z`:
+
+- **Markdown report:** [`benchmarks/live_paginated_cli_2026-12-30.md`](./benchmarks/live_paginated_cli_2026-12-30.md)
+- **Full JSON envelope:** [`benchmarks/live_paginated_cli_2026-12-30.json`](./benchmarks/live_paginated_cli_2026-12-30.json)
+
+```bash
+node analyze_repo.mjs cli/cli --prs 120 --detail 10 --format markdown \
+  --md-out benchmarks/live_paginated_cli_2026-12-30.md \
+  --out benchmarks/live_paginated_cli_2026-12-30.json
+```
+
+Rendered CLI summary line from the live JSON report:
+
+```text
+cli/cli (47925★) [ESTIMATE] | Sample=120/120 (9 detailed) | Period=2019-10-10..2026-12-30 | Skipped=0 | AI/Bot PRs=0/120 (0%, weak_branch=8) | AgentAbandon=0% | Reverts=0 | HunkThrash48h=0 | alpha=0 | ZombieGreen=0/0 (0%, unreviewed=0) | Net/Gross=0/0
+```
+
+In this 120-PR live sample (2 GitHub API pages, `0` skipped), `25` dependency/mirror bot PRs were excluded from coding-agent totals and `8` agent-prefixed branches (`weak_branch=8`) were tracked separately from confirmed `AI/Bot PRs` (`0/120`).
+
 ## Historical 300-PR Snapshot Across 5 Flagship AI Coding Repos (`2026-11-30`)
 
 Full reproducible JSON snapshot (captured `2026-11-30T12:23:30.892Z`): [`benchmarks/live_5repo_benchmark_2026-11-30.json`](./benchmarks/live_5repo_benchmark_2026-11-30.json).
@@ -81,7 +102,7 @@ Every cell below matches [`benchmarks/live_5repo_benchmark_2026-11-30.json`](./b
 
 - **`AI/Bot PRs` (`agent_or_bot_prs`)**: Confirmed coding-agent and AI-attributed PRs using exact matching:
   - **Bot classification:** `user.type === 'Bot'`, login ending with `[bot]`, or membership in exact allowlists (`EXACT_CODING_AGENT_BOT_LOGINS` vs. `EXACT_DEP_OR_MIRROR_BOT_LOGINS`, which excludes dependency/mirror/automation bots like `dependabot[bot]`, `renovate[bot]`, `copyberry[bot]`, `copybara[bot]`, `mergify[bot]`, `release-please[bot]`, `github-actions[bot]`).
-  - **Body attribution (`ai_agent_signal`):** Explicit `Co-Authored-By:` or `"Generated with/by ..."` AI trailers in the PR body.
+  - **Body attribution (`ai_agent_signal`):** Explicit `Co-Authored-By:` or `"Generated/Built with/by ..."` AI trailers in the PR body, evaluated per clause with negation awareness so disclaimers such as `"not generated with AI"`, `"never generated with Cursor"`, or `"without AI assistance"` stay `human_or_untagged` while cross-clause attribution (e.g. `"Not tested on Windows, but generated with Claude Code."`) is preserved.
   - **Weak branch signals (strictly separated):** Agent-style branch prefixes (`copilot/`, `devin/`, `claude/`, `codex/`, `cursor/`, `opencode/`, `openhands/`, `autofix/`, `swe-agent/`, excluding prefixes matching the repo name) are tracked separately in `weak_branch_signal_only_prs` (`weak_branch=` in CLI) and **never** inflate confirmed `AI/Bot PRs`.
 - **`AgentAbandon` (`agent_abandon_rate`)**: Closed-unmerged rate for confirmed AI/coding-agent PRs: `agent_closed_unmerged / (agent_merged + agent_closed_unmerged)` (open PRs excluded).
 - **`HunkThrash48h` / `alpha` (`exact_hunk_overlap_pairs_48h`, `endogenous_churn_alpha`)**: Heuristic estimate of diff-inspected PRs (`churnedPrNums.size / detailed_prs_with_diffs`) where a `fix`-like or `revert` PR overlaps diff hunks (`±5` lines padding, excluding lockfiles and i18n files via `NOISE_FILE_RE`) within 48 hours of an earlier PR.

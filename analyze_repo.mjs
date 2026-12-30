@@ -21,6 +21,7 @@ export {
 export {
   classifyAuthor,
   detectWeakBranchSignal,
+  hasAiBodySignal,
   isBotUser,
   isFixLikeTitle,
   isNoiseFile,
