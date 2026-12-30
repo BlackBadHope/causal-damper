@@ -27,7 +27,13 @@ export {
   isRevertTitle,
 } from './src/classifier.mjs';
 export { evaluateCiState } from './src/ci-status.mjs';
-export { parseHunkRanges, hunksOverlap } from './src/hunks.mjs';
+export {
+  parseHunkRanges,
+  parseDetailedHunks,
+  hunksOverlap,
+  projectRangesForward,
+  comparePrFileHunks,
+} from './src/hunks.mjs';
 export { analyzeRepo, runWithPool } from './src/metrics.mjs';
 export { formatCliSummary, buildJsonEnvelope } from './src/report.mjs';
 export { parseCliArgs, runCli } from './src/cli.mjs';

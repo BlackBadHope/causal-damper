@@ -1,7 +1,7 @@
 import { classifyGhError, createGhClient, fetchPaginatedPulls } from './github-client.mjs';
 import { classifyAuthor, isBotUser, isFixLikeTitle, isNoiseFile, isRevertTitle } from './classifier.mjs';
 import { evaluateCiState } from './ci-status.mjs';
-import { hunksOverlap, parseHunkRanges } from './hunks.mjs';
+import { comparePrFileHunks, parseDetailedHunks } from './hunks.mjs';
 
 export async function runWithPool(items, concurrency, fn) {
   const results = new Array(items.length);
@@ -105,12 +105,17 @@ export async function analyzeRepo(
       }
       pr.files = files
         .filter((f) => !isNoiseFile(f.filename))
-        .map((f) => ({
-          filename: f.filename,
-          additions: f.additions || 0,
-          deletions: f.deletions || 0,
-          hunks: parseHunkRanges(f.patch),
-        }));
+        .map((f) => {
+          const detailedHunks = parseDetailedHunks(f.patch);
+          return {
+            filename: f.filename,
+            additions: f.additions || 0,
+            deletions: f.deletions || 0,
+            patch_missing: !f.patch,
+            detailed_hunks: detailedHunks,
+            hunks: detailedHunks.map((h) => h.newRange),
+          };
+        });
       const humanApprovers = new Set();
       const botReviewers = new Set();
       for (const r of reviews) {
@@ -164,24 +169,42 @@ export async function analyzeRepo(
   const fileTouchCounts = new Map();
   const churnedPrNums = new Set();
 
+  let truncatedPatchFilesCount = 0;
   for (const pr of detailed) {
     for (const f of pr.files) {
       fileTouchCounts.set(f.filename, (fileTouchCounts.get(f.filename) || 0) + 1);
+      if (f.patch_missing) truncatedPatchFilesCount += 1;
     }
   }
 
+  const PAD_LINES = 5;
   for (let i = 0; i < detailed.length; i++) {
     const a = detailed[i];
-    const mapA = new Map(a.files.map((f) => [f.filename, f.hunks]));
+    const mapA = new Map(a.files.map((f) => [f.filename, f.detailed_hunks]));
     for (let j = i + 1; j < detailed.length; j++) {
       const b = detailed[j];
       const dtMs = b.ts_ms - a.ts_ms;
       if (dtMs > WINDOW_MS) break;
+      const sameBaseSha = Boolean(a.base_sha && b.base_sha && a.base_sha === b.base_sha);
       const overlapFiles = [];
       let hunkHit = false;
       for (const fb of b.files) {
         if (mapA.has(fb.filename)) {
-          const hit = hunksOverlap(mapA.get(fb.filename), fb.hunks, 5);
+          const intervening = [];
+          if (!sameBaseSha) {
+            for (let k = i + 1; k < j; k++) {
+              const mid = detailed[k];
+              if (!mid.merged) continue;
+              const midFile = mid.files.find((f) => f.filename === fb.filename);
+              if (midFile && midFile.detailed_hunks.length > 0) {
+                intervening.push(midFile.detailed_hunks);
+              }
+            }
+          }
+          const hit = comparePrFileHunks(mapA.get(fb.filename), fb.detailed_hunks, intervening, {
+            sameBaseSha,
+            pad: PAD_LINES,
+          });
           if (hit) hunkHit = true;
           overlapFiles.push({ file: fb.filename, hunk_overlap: hit });
         }
@@ -324,6 +347,19 @@ export async function analyzeRepo(
       gross_merged_detailed: grossMerged,
       net_effective_merged: netEffectiveMerged,
       net_to_gross_ratio: netRatio,
+    },
+    methodology: {
+      hunk_overlap: {
+        is_heuristic: true,
+        method: 'base_aligned_hunk_projection_heuristic',
+        padding_lines: PAD_LINES,
+        truncated_patch_files_count: truncatedPatchFilesCount,
+        limitations: [
+          'Line-offset projection only observes merged PRs within the sampled --detail set; direct commits or unsampled PRs touching the same file can still shift line numbers.',
+          'GitHub API omits patch text for very large diffs and does not track semantic AST equivalence across file renames.',
+          'Proximity padding (+/-5 lines) is a heuristic estimate rather than exact git-blame lineage.',
+        ],
+      },
     },
     thrashing_file_hotspots: hotspotFiles,
     top_hunk_oscillations: hunkHitPairs.slice(0, 8),
