@@ -1,4 +1,4 @@
-import { createGhClient } from './github-client.mjs';
+import { classifyGhError, createGhClient } from './github-client.mjs';
 import { classifyAuthor, isBotUser, isFixLikeTitle, isNoiseFile, isRevertTitle } from './classifier.mjs';
 import { hunksOverlap, parseHunkRanges } from './hunks.mjs';
 
@@ -17,7 +17,13 @@ export async function runWithPool(items, concurrency, fn) {
 
 export async function analyzeRepo(
   repo,
-  { prLimit = 60, detailLimit = 30, apiClient = createGhClient(), concurrency = 6 } = {},
+  {
+    prLimit = 60,
+    detailLimit = 30,
+    apiClient = createGhClient(),
+    concurrency = 6,
+    skipThresholdPct = 5,
+  } = {},
 ) {
   const { data: repoInfo } = await apiClient.requestJson(`repos/${repo}`);
   const { data: prs } = await apiClient.requestJson(
@@ -49,6 +55,8 @@ export async function analyzeRepo(
       is_revert: isRevertTitle(pr.title),
       is_fix_like: isFixLikeTitle(pr.title),
       files: [],
+      detail_fetched: false,
+      detail_failed: false,
       human_approvals: null,
       bot_reviews: null,
     };
@@ -60,15 +68,28 @@ export async function analyzeRepo(
     ...enriched.filter((p) => p.agent_class === 'human_or_untagged' && !p.is_revert && !p.merged),
   ].slice(0, detailLimit);
 
+  const apiErrors = [];
+
   await runWithPool(detailTargets, concurrency, async (pr) => {
+    const filesEndpoint = `repos/${repo}/pulls/${pr.number}/files?per_page=100`;
+    const reviewsEndpoint = `repos/${repo}/pulls/${pr.number}/reviews?per_page=50`;
     try {
       const [filesRes, reviewsRes] = await Promise.all([
-        apiClient.requestJson(`repos/${repo}/pulls/${pr.number}/files?per_page=100`),
-        apiClient.requestJson(`repos/${repo}/pulls/${pr.number}/reviews?per_page=50`),
+        apiClient.requestJson(filesEndpoint),
+        apiClient.requestJson(reviewsEndpoint),
       ]);
       const files = filesRes.data;
       const reviews = reviewsRes.data;
-      pr.files = (Array.isArray(files) ? files : [])
+      if (!Array.isArray(files) || !Array.isArray(reviews)) {
+        throw classifyGhError(
+          Object.assign(new Error('Expected array payload for PR files/reviews'), {
+            errorType: 'invalid_json',
+            status: 200,
+          }),
+          filesEndpoint,
+        );
+      }
+      pr.files = files
         .filter((f) => !isNoiseFile(f.filename))
         .map((f) => ({
           filename: f.filename,
@@ -76,22 +97,42 @@ export async function analyzeRepo(
           deletions: f.deletions || 0,
           hunks: parseHunkRanges(f.patch),
         }));
-      const revList = Array.isArray(reviews) ? reviews : [];
       const humanApprovers = new Set();
       const botReviewers = new Set();
-      for (const r of revList) {
+      for (const r of reviews) {
         const login = r.user?.login || '';
         if (isBotUser(r.user)) botReviewers.add(login);
         else if (r.state === 'APPROVED' && login !== pr.author) humanApprovers.add(login);
       }
       pr.human_approvals = humanApprovers.size;
       pr.bot_reviews = botReviewers.size;
-    } catch {
+      pr.detail_fetched = true;
+    } catch (err) {
+      const classified = classifyGhError(err, err?.endpoint || filesEndpoint);
       pr.files = [];
+      pr.detail_failed = true;
+      apiErrors.push({
+        pr_number: pr.number,
+        endpoint: classified.endpoint || filesEndpoint,
+        error_type: classified.errorType,
+        status: classified.status,
+        message: classified.message,
+      });
     }
   });
 
-  const detailed = detailTargets.filter((p) => p.files.length > 0).sort((a, b) => a.ts_ms - b.ts_ms);
+  const failedDetailTargets = detailTargets.filter((p) => p.detail_failed);
+  const skippedPrs = failedDetailTargets.length;
+  const detailDenominator = detailTargets.length;
+  const skippedPct =
+    detailDenominator > 0 ? Number(((skippedPrs / detailDenominator) * 100).toFixed(1)) : 0;
+  const exceedsSkipThreshold =
+    detailDenominator > 0 && skippedPrs * 100 > detailDenominator * skipThresholdPct;
+  const incomplete = skippedPrs > 0 || apiErrors.length > 0;
+
+  const detailed = detailTargets
+    .filter((p) => p.detail_fetched && p.files.length > 0)
+    .sort((a, b) => a.ts_ms - b.ts_ms);
   const WINDOW_MS = 48 * 3600 * 1000;
 
   const hunkOscillations = [];
@@ -190,6 +231,19 @@ export async function analyzeRepo(
     repo: repoInfo.full_name,
     stars: repoInfo.stargazers_count,
     analyzed_at_utc: new Date().toISOString(),
+    incomplete,
+    completeness: {
+      status: incomplete ? 'incomplete' : 'complete',
+      incomplete,
+      detail_targets: detailDenominator,
+      detail_succeeded: detailTargets.filter((p) => p.detail_fetched).length,
+      skipped_prs: skippedPrs,
+      skipped_pct: skippedPct,
+      skip_threshold_pct: skipThresholdPct,
+      exceeds_skip_threshold: exceedsSkipThreshold,
+      api_error_count: apiErrors.length,
+      api_errors: apiErrors,
+    },
     sample: {
       total_prs_fetched: totalPrs,
       detailed_prs_with_diffs: detailed.length,

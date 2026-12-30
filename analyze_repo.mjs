@@ -10,7 +10,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runCli } from './src/cli.mjs';
 
-export { createGhClient } from './src/github-client.mjs';
+export { createGhClient, GitHubApiError, parseHttpResponse, classifyGhError } from './src/github-client.mjs';
 export { classifyAuthor, isBotUser, isFixLikeTitle, isNoiseFile, isRevertTitle } from './src/classifier.mjs';
 export { parseHunkRanges, hunksOverlap } from './src/hunks.mjs';
 export { analyzeRepo, runWithPool } from './src/metrics.mjs';

@@ -42,16 +42,29 @@ export async function runCli(
     return 1;
   }
   const reports = [];
+  let thresholdExceeded = false;
   for (const r of parsed.repos) {
     stderr(`[CausalDamper] Scanning ${r} (prs=${parsed.prLimit}, detail=${parsed.detailLimit})...`);
-    const rep = await analyzeRepoFn(r, { prLimit: parsed.prLimit, detailLimit: parsed.detailLimit });
+    let rep;
+    try {
+      rep = await analyzeRepoFn(r, { prLimit: parsed.prLimit, detailLimit: parsed.detailLimit });
+    } catch (err) {
+      stderr(`[CausalDamper] ERROR scanning ${r}: ${err?.message || String(err)}`);
+      return 1;
+    }
     reports.push(rep);
     stdout(formatCliSummary(rep));
+    if (rep.completeness?.exceeds_skip_threshold) {
+      thresholdExceeded = true;
+      stderr(
+        `[CausalDamper] INCOMPLETE REPORT for ${r}: skipped ${rep.completeness.skipped_prs}/${rep.completeness.detail_targets} PRs (${rep.completeness.skipped_pct}% > ${rep.completeness.skip_threshold_pct}% threshold).`,
+      );
+    }
   }
   if (parsed.outPath) {
     const abs = path.resolve(cwd, parsed.outPath);
     writeFileFn(abs, JSON.stringify(buildJsonEnvelope(reports), null, 2));
     stderr(`[CausalDamper] Saved full JSON report to ${abs}`);
   }
-  return 0;
+  return thresholdExceeded ? 2 : 0;
 }
