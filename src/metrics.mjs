@@ -1,0 +1,231 @@
+import { createGhClient } from './github-client.mjs';
+import { classifyAuthor, isBotUser, isFixLikeTitle, isNoiseFile, isRevertTitle } from './classifier.mjs';
+import { hunksOverlap, parseHunkRanges } from './hunks.mjs';
+
+export async function runWithPool(items, concurrency, fn) {
+  const results = new Array(items.length);
+  let idx = 0;
+  async function worker() {
+    while (idx < items.length) {
+      const i = idx++;
+      results[i] = await fn(items[i], i);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+  return results;
+}
+
+export async function analyzeRepo(
+  repo,
+  { prLimit = 60, detailLimit = 30, apiClient = createGhClient(), concurrency = 6 } = {},
+) {
+  const { data: repoInfo } = await apiClient.requestJson(`repos/${repo}`);
+  const { data: prs } = await apiClient.requestJson(
+    `repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=${Math.min(100, prLimit)}`,
+  );
+
+  const enriched = prs.map((pr) => {
+    const auth = classifyAuthor(pr, repo);
+    const merged = Boolean(pr.merged_at);
+    const closedUnmerged = pr.state === 'closed' && !merged;
+    return {
+      number: pr.number,
+      title: pr.title,
+      url: pr.html_url,
+      author: pr.user?.login || 'unknown',
+      author_type: pr.user?.type || 'User',
+      agent_class: auth.kind,
+      agent_signal: auth.signal,
+      branch: pr.head?.ref || '',
+      head_sha: pr.head?.sha || null,
+      base_sha: pr.base?.sha || null,
+      state: pr.state,
+      merged,
+      closed_unmerged: closedUnmerged,
+      created_at: pr.created_at,
+      merged_at: pr.merged_at,
+      updated_at: pr.updated_at,
+      ts_ms: Date.parse(pr.merged_at || pr.created_at),
+      is_revert: isRevertTitle(pr.title),
+      is_fix_like: isFixLikeTitle(pr.title),
+      files: [],
+      human_approvals: null,
+      bot_reviews: null,
+    };
+  });
+
+  const detailTargets = [
+    ...enriched.filter((p) => p.agent_class !== 'human_or_untagged' || p.is_revert),
+    ...enriched.filter((p) => p.agent_class === 'human_or_untagged' && !p.is_revert && p.merged),
+    ...enriched.filter((p) => p.agent_class === 'human_or_untagged' && !p.is_revert && !p.merged),
+  ].slice(0, detailLimit);
+
+  await runWithPool(detailTargets, concurrency, async (pr) => {
+    try {
+      const [filesRes, reviewsRes] = await Promise.all([
+        apiClient.requestJson(`repos/${repo}/pulls/${pr.number}/files?per_page=100`),
+        apiClient.requestJson(`repos/${repo}/pulls/${pr.number}/reviews?per_page=50`),
+      ]);
+      const files = filesRes.data;
+      const reviews = reviewsRes.data;
+      pr.files = (Array.isArray(files) ? files : [])
+        .filter((f) => !isNoiseFile(f.filename))
+        .map((f) => ({
+          filename: f.filename,
+          additions: f.additions || 0,
+          deletions: f.deletions || 0,
+          hunks: parseHunkRanges(f.patch),
+        }));
+      const revList = Array.isArray(reviews) ? reviews : [];
+      const humanApprovers = new Set();
+      const botReviewers = new Set();
+      for (const r of revList) {
+        const login = r.user?.login || '';
+        if (isBotUser(r.user)) botReviewers.add(login);
+        else if (r.state === 'APPROVED' && login !== pr.author) humanApprovers.add(login);
+      }
+      pr.human_approvals = humanApprovers.size;
+      pr.bot_reviews = botReviewers.size;
+    } catch {
+      pr.files = [];
+    }
+  });
+
+  const detailed = detailTargets.filter((p) => p.files.length > 0).sort((a, b) => a.ts_ms - b.ts_ms);
+  const WINDOW_MS = 48 * 3600 * 1000;
+
+  const hunkOscillations = [];
+  const fileTouchCounts = new Map();
+  const churnedPrNums = new Set();
+
+  for (const pr of detailed) {
+    for (const f of pr.files) {
+      fileTouchCounts.set(f.filename, (fileTouchCounts.get(f.filename) || 0) + 1);
+    }
+  }
+
+  for (let i = 0; i < detailed.length; i++) {
+    const a = detailed[i];
+    const mapA = new Map(a.files.map((f) => [f.filename, f.hunks]));
+    for (let j = i + 1; j < detailed.length; j++) {
+      const b = detailed[j];
+      const dtMs = b.ts_ms - a.ts_ms;
+      if (dtMs > WINDOW_MS) break;
+      const overlapFiles = [];
+      let hunkHit = false;
+      for (const fb of b.files) {
+        if (mapA.has(fb.filename)) {
+          const hit = hunksOverlap(mapA.get(fb.filename), fb.hunks, 5);
+          if (hit) hunkHit = true;
+          overlapFiles.push({ file: fb.filename, hunk_overlap: hit });
+        }
+      }
+      if (overlapFiles.length > 0 && hunkHit && (b.is_fix_like || b.is_revert)) {
+        const sameAuthor = a.author === b.author;
+        const involvesAgent =
+          a.agent_class === 'coding_agent_bot' ||
+          a.agent_class === 'ai_agent_signal' ||
+          b.agent_class === 'coding_agent_bot' ||
+          b.agent_class === 'ai_agent_signal';
+        hunkOscillations.push({
+          pr_a: a.number,
+          pr_b: b.number,
+          url_a: a.url,
+          url_b: b.url,
+          title_a: a.title,
+          title_b: b.title,
+          author_a: a.author,
+          author_b: b.author,
+          same_author: sameAuthor,
+          involves_agent: involvesAgent,
+          dt_hours: Number((dtMs / 3600000).toFixed(2)),
+          hunk_overlap: hunkHit,
+          overlapping_files: overlapFiles.slice(0, 5),
+        });
+        churnedPrNums.add(b.number);
+      }
+    }
+  }
+
+  const totalPrs = enriched.length;
+  const mergedPrs = enriched.filter((p) => p.merged);
+  const closedUnmergedPrs = enriched.filter((p) => p.closed_unmerged);
+  const isCodingAgent = (p) => p.agent_class === 'coding_agent_bot' || p.agent_class === 'ai_agent_signal';
+  const agentPrs = enriched.filter(isCodingAgent);
+  const depMirrorPrs = enriched.filter((p) => p.agent_class === 'dep_or_mirror_bot');
+  const agentMerged = agentPrs.filter((p) => p.merged);
+  const agentAbandoned = agentPrs.filter((p) => p.closed_unmerged);
+  const reverts = enriched.filter((p) => p.is_revert);
+
+  const detailedMerged = detailed.filter(
+    (p) => p.merged && p.human_approvals !== null && p.agent_class !== 'dep_or_mirror_bot',
+  );
+  const zombieGreenMerged = detailedMerged.filter((p) => p.human_approvals === 0);
+  const agentDetailedMerged = detailedMerged.filter(isCodingAgent);
+  const agentZombieGreen = agentDetailedMerged.filter((p) => p.human_approvals === 0);
+
+  const hunkHitPairs = hunkOscillations.filter((o) => o.hunk_overlap);
+  const alphaEndogenous = detailed.length > 0 ? Number((churnedPrNums.size / detailed.length).toFixed(3)) : 0;
+  const wasteRateAll =
+    mergedPrs.length + closedUnmergedPrs.length > 0
+      ? Number((closedUnmergedPrs.length / (mergedPrs.length + closedUnmergedPrs.length)).toFixed(3))
+      : 0;
+  const wasteRateAgent =
+    agentMerged.length + agentAbandoned.length > 0
+      ? Number((agentAbandoned.length / (agentMerged.length + agentAbandoned.length)).toFixed(3))
+      : 0;
+
+  const grossMerged = detailedMerged.length;
+  const revertOrChurnedMerged = detailedMerged.filter((p) => p.is_revert || churnedPrNums.has(p.number)).length;
+  const netEffectiveMerged = Math.max(0, grossMerged - revertOrChurnedMerged);
+  const netRatio = grossMerged > 0 ? Number((netEffectiveMerged / grossMerged).toFixed(3)) : 1;
+
+  const hotspotFiles = [...fileTouchCounts.entries()]
+    .filter(([, count]) => count >= 3)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([file, touches]) => ({ file, touches }));
+
+  return {
+    repo: repoInfo.full_name,
+    stars: repoInfo.stargazers_count,
+    analyzed_at_utc: new Date().toISOString(),
+    sample: {
+      total_prs_fetched: totalPrs,
+      detailed_prs_with_diffs: detailed.length,
+      merged_in_sample: mergedPrs.length,
+      closed_unmerged_in_sample: closedUnmergedPrs.length,
+      open_in_sample: enriched.filter((p) => p.state === 'open').length,
+    },
+    agent_footprint: {
+      agent_or_bot_prs: agentPrs.length,
+      agent_share_pct: totalPrs > 0 ? Number(((agentPrs.length / totalPrs) * 100).toFixed(1)) : 0,
+      coding_agent_bot_prs: enriched.filter((p) => p.agent_class === 'coding_agent_bot').length,
+      ai_attributed_prs: enriched.filter((p) => p.agent_class === 'ai_agent_signal').length,
+      dep_or_mirror_bot_prs: depMirrorPrs.length,
+      agent_merged: agentMerged.length,
+      agent_closed_unmerged: agentAbandoned.length,
+      agent_abandon_rate: wasteRateAgent,
+      overall_abandon_rate: wasteRateAll,
+    },
+    causal_damper_metrics: {
+      explicit_reverts: reverts.length,
+      revert_prs: reverts.map((r) => ({ number: r.number, title: r.title, author: r.author, url: r.url })),
+      oscillation_pairs_48h: hunkOscillations.length,
+      exact_hunk_overlap_pairs_48h: hunkHitPairs.length,
+      endogenous_churn_alpha: alphaEndogenous,
+      zombie_green_unreviewed_merged: zombieGreenMerged.length,
+      zombie_green_sample_size: detailedMerged.length,
+      zombie_green_pct:
+        detailedMerged.length > 0
+          ? Number(((zombieGreenMerged.length / detailedMerged.length) * 100).toFixed(1))
+          : 0,
+      agent_zombie_green: `${agentZombieGreen.length}/${agentDetailedMerged.length}`,
+      gross_merged_detailed: grossMerged,
+      net_effective_merged: netEffectiveMerged,
+      net_to_gross_ratio: netRatio,
+    },
+    thrashing_file_hotspots: hotspotFiles,
+    top_hunk_oscillations: hunkHitPairs.slice(0, 8),
+  };
+}

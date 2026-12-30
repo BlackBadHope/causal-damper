@@ -7,7 +7,9 @@
     "causal-damper": "./analyze_repo.mjs"
   },
   "scripts": {
-    "test": "node test_smoke.mjs",
+    "test": "node --test",
+    "test:smoke": "node test_smoke.mjs",
+    "test:coverage": "node scripts/check-coverage.mjs",
     "demo": "node analyze_repo.mjs openclaw/openclaw cline/cline --prs 60 --detail 25"
   },
   "engines": {
