@@ -3,6 +3,31 @@ import { classifyAuthor, isBotUser, isFixLikeTitle, isNoiseFile, isRevertTitle }
 import { evaluateCiState } from './ci-status.mjs';
 import { comparePrFileHunks, parseDetailedHunks } from './hunks.mjs';
 
+import { ESTIMATE_NOTICE } from './report.mjs';
+
+export function computeDateRange(prs) {
+  let minMs = Infinity;
+  let maxMs = -Infinity;
+  for (const pr of prs) {
+    for (const raw of [pr.created_at, pr.merged_at, pr.updated_at]) {
+      if (!raw) continue;
+      const ms = Date.parse(raw);
+      if (Number.isFinite(ms)) {
+        if (ms < minMs) minMs = ms;
+        if (ms > maxMs) maxMs = ms;
+      }
+    }
+  }
+  if (!Number.isFinite(minMs) || !Number.isFinite(maxMs)) {
+    return { earliest_utc: null, latest_utc: null, span_days: 0 };
+  }
+  return {
+    earliest_utc: new Date(minMs).toISOString(),
+    latest_utc: new Date(maxMs).toISOString(),
+    span_days: Number(((maxMs - minMs) / (24 * 3600 * 1000)).toFixed(2)),
+  };
+}
+
 export async function runWithPool(items, concurrency, fn) {
   const results = new Array(items.length);
   let idx = 0;
@@ -283,10 +308,14 @@ export async function analyzeRepo(
     .slice(0, 8)
     .map(([file, touches]) => ({ file, touches }));
 
+  const dateRange = computeDateRange(enriched);
+
   return {
     repo: repoInfo.full_name,
     stars: repoInfo.stargazers_count,
     analyzed_at_utc: new Date().toISOString(),
+    is_estimate: true,
+    estimate_notice: ESTIMATE_NOTICE,
     incomplete,
     completeness: {
       status: incomplete ? 'incomplete' : 'complete',
@@ -307,6 +336,7 @@ export async function analyzeRepo(
       fewer_than_requested: pagination.fewerThanRequested,
       shortfall_reason: pagination.shortfallReason,
       detailed_prs_with_diffs: detailed.length,
+      date_range: dateRange,
       merged_in_sample: mergedPrs.length,
       closed_unmerged_in_sample: closedUnmergedPrs.length,
       open_in_sample: enriched.filter((p) => p.state === 'open').length,

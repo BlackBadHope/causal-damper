@@ -34,8 +34,14 @@ export {
   projectRangesForward,
   comparePrFileHunks,
 } from './src/hunks.mjs';
-export { analyzeRepo, runWithPool } from './src/metrics.mjs';
-export { formatCliSummary, buildJsonEnvelope } from './src/report.mjs';
+export { analyzeRepo, computeDateRange, runWithPool } from './src/metrics.mjs';
+export {
+  ESTIMATE_NOTICE,
+  formatDateRangeShort,
+  formatCliSummary,
+  formatMarkdownReport,
+  buildJsonEnvelope,
+} from './src/report.mjs';
 export { parseCliArgs, runCli } from './src/cli.mjs';
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
