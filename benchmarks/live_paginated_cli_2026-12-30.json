@@ -1,0 +1,102 @@
+{
+  "is_estimate": true,
+  "estimate_notice": "Heuristic estimate based on sampled GitHub PR metadata, reviews, CI checks, and diff patches; not a complete repository audit.",
+  "generated_at_utc": "2026-12-30T20:54:43.909Z",
+  "repos": [
+    {
+      "repo": "cli/cli",
+      "stars": 47925,
+      "analyzed_at_utc": "2026-12-30T20:54:43.908Z",
+      "is_estimate": true,
+      "estimate_notice": "Heuristic estimate based on sampled GitHub PR metadata, reviews, CI checks, and diff patches; not a complete repository audit.",
+      "incomplete": false,
+      "completeness": {
+        "status": "complete",
+        "incomplete": false,
+        "detail_targets": 10,
+        "detail_succeeded": 10,
+        "skipped_prs": 0,
+        "skipped_denominator": 10,
+        "skipped_pct": 0,
+        "skip_threshold_pct": 5,
+        "exceeds_skip_threshold": false,
+        "api_error_count": 0,
+        "api_errors": []
+      },
+      "sample": {
+        "requested_prs": 120,
+        "total_prs_fetched": 120,
+        "pages_fetched": 2,
+        "fewer_than_requested": false,
+        "shortfall_reason": null,
+        "detailed_prs_with_diffs": 9,
+        "date_range": {
+          "earliest_utc": "2019-10-10T00:44:42.000Z",
+          "latest_utc": "2026-12-30T15:37:55.000Z",
+          "span_days": 2638.62
+        },
+        "merged_in_sample": 51,
+        "closed_unmerged_in_sample": 39,
+        "open_in_sample": 30
+      },
+      "agent_footprint": {
+        "agent_or_bot_prs": 0,
+        "agent_share_pct": 0,
+        "coding_agent_bot_prs": 0,
+        "ai_attributed_prs": 0,
+        "weak_branch_signal_prs": 8,
+        "weak_branch_signal_only_prs": 8,
+        "dep_or_mirror_bot_prs": 25,
+        "agent_merged": 0,
+        "agent_closed_unmerged": 0,
+        "agent_abandon_rate": 0,
+        "overall_abandon_rate": 0.433
+      },
+      "causal_damper_metrics": {
+        "explicit_reverts": 0,
+        "revert_prs": [],
+        "oscillation_pairs_48h": 0,
+        "exact_hunk_overlap_pairs_48h": 0,
+        "endogenous_churn_alpha": 0,
+        "merged_without_review": 0,
+        "merged_without_review_pct": 0,
+        "ci_green_merged_without_review": 0,
+        "zombie_green_unreviewed_merged": 0,
+        "zombie_green_sample_size": 0,
+        "zombie_green_pct": 0,
+        "zombie_green_ci_breakdown": {
+          "green": 0,
+          "red": 0,
+          "pending": 0,
+          "none": 0,
+          "neutral": 0,
+          "unknown": 0
+        },
+        "agent_zombie_green": "0/0",
+        "gross_merged_detailed": 0,
+        "net_effective_merged": 0,
+        "net_to_gross_ratio": 1
+      },
+      "methodology": {
+        "hunk_overlap": {
+          "is_heuristic": true,
+          "method": "base_aligned_hunk_projection_heuristic",
+          "padding_lines": 5,
+          "truncated_patch_files_count": 0,
+          "limitations": [
+            "Line-offset projection only observes merged PRs within the sampled --detail set; direct commits or unsampled PRs touching the same file can still shift line numbers.",
+            "GitHub API omits patch text for very large diffs and does not track semantic AST equivalence across file renames.",
+            "Proximity padding (+/-5 lines) is a heuristic estimate rather than exact git-blame lineage."
+          ]
+        }
+      },
+      "thrashing_file_hotspots": [
+        {
+          "file": "go.mod",
+          "touches": 6
+        }
+      ],
+      "top_hunk_oscillations": []
+    }
+  ]
+}

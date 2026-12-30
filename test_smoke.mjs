@@ -28,10 +28,9 @@ assert.equal(
   classifyAuthor({ user: { login: 'alice', type: 'User' }, head: { ref: 'codex/fix-ui' }, body: '' }, 'openai/codex').kind,
   'human_or_untagged',
 );
-assert.equal(
-  classifyAuthor({ user: { login: 'alice', type: 'User' }, head: { ref: 'claude/fix-ui' }, body: '' }, 'acme/app').kind,
-  'ai_agent_signal',
-);
+const branchOnly = classifyAuthor({ user: { login: 'alice', type: 'User' }, head: { ref: 'claude/fix-ui' }, body: '' }, 'acme/app');
+assert.equal(branchOnly.kind, 'human_or_untagged');
+assert.equal(branchOnly.weak_branch_signal, 'branch:claude/fix-ui');
 assert.equal(
   classifyAuthor({ user: { login: 'alice', type: 'User' }, head: { ref: 'main' }, body: 'Co-Authored-By: Claude <noreply@example.com>' }, 'acme/app').kind,
   'ai_agent_signal',
