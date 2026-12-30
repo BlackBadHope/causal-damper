@@ -20,6 +20,7 @@ export const EXACT_DEP_OR_MIRROR_BOT_LOGINS = new Set([
   'imgbot[bot]',
   'greenkeeper[bot]',
   'snyk-bot',
+  'github-actions[bot]',
 ]);
 
 export const EXACT_CODING_AGENT_BOT_LOGINS = new Set([
@@ -38,7 +39,6 @@ export const EXACT_CODING_AGENT_BOT_LOGINS = new Set([
   'ellipsis-dev[bot]',
   'sourcery-ai[bot]',
   'qodo-merge-pro[bot]',
-  'github-actions[bot]',
 ]);
 
 export const WEAK_AGENT_BRANCH_PREFIX_RE = /^(copilot|devin|claude|codex|cursor|opencode|openhands|autofix|swe-agent)\//i;

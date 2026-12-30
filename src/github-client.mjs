@@ -16,26 +16,27 @@ export class GitHubApiError extends Error {
 export function parseHttpResponse(rawOutput, endpoint = '') {
   const text = typeof rawOutput === 'string' ? rawOutput : String(rawOutput ?? '');
   let status = 200;
-  const headers = {};
+  let headers = {};
   let body = text;
 
-  if (/^HTTP\/\d(?:\.\d)?\s+\d{3}/i.test(text)) {
-    const sepMatch = text.match(/\r?\n\r?\n/);
-    if (sepMatch) {
-      const headerBlock = text.slice(0, sepMatch.index);
-      body = text.slice(sepMatch.index + sepMatch[0].length);
-      const lines = headerBlock.split(/\r?\n/);
-      const statusMatch = lines[0]?.match(/^HTTP\/\d(?:\.\d)?\s+(\d{3})/i);
-      if (statusMatch) status = Number(statusMatch[1]);
-      for (let i = 1; i < lines.length; i++) {
-        const idx = lines[i].indexOf(':');
-        if (idx > 0) {
-          const key = lines[i].slice(0, idx).trim().toLowerCase();
-          const val = lines[i].slice(idx + 1).trim();
-          headers[key] = headers[key] ? `${headers[key]}, ${val}` : val;
-        }
+  while (/^HTTP\/\d(?:\.\d)?\s+\d{3}/i.test(body)) {
+    const sepMatch = body.match(/\r?\n\r?\n/);
+    if (!sepMatch) break;
+    const headerBlock = body.slice(0, sepMatch.index);
+    body = body.slice(sepMatch.index + sepMatch[0].length);
+    const blockHeaders = {};
+    const lines = headerBlock.split(/\r?\n/);
+    const statusMatch = lines[0]?.match(/^HTTP\/\d(?:\.\d)?\s+(\d{3})/i);
+    if (statusMatch) status = Number(statusMatch[1]);
+    for (let i = 1; i < lines.length; i++) {
+      const idx = lines[i].indexOf(':');
+      if (idx > 0) {
+        const key = lines[i].slice(0, idx).trim().toLowerCase();
+        const val = lines[i].slice(idx + 1).trim();
+        blockHeaders[key] = blockHeaders[key] ? `${blockHeaders[key]}, ${val}` : val;
       }
     }
+    headers = blockHeaders;
   }
 
   let data;
@@ -56,6 +57,7 @@ export function classifyGhError(err, endpoint = '') {
   if (err instanceof GitHubApiError) return err;
 
   const stderr = String(err?.stderr || '');
+  const stdout = String(err?.stdout || '');
   const message = stderr.trim() || String(err?.message || 'Unknown GitHub API error');
   const httpMatch = message.match(/\bHTTP\s+(\d{3})\b/i);
   const status = typeof err?.status === 'number' ? err.status : httpMatch ? Number(httpMatch[1]) : null;
@@ -66,11 +68,14 @@ export function classifyGhError(err, endpoint = '') {
   if (err?.errorType) {
     return new GitHubApiError(message, { errorType: err.errorType, status, endpoint });
   }
-  if (status === 429 || (status === 403 && /rate.?limit|abuse|secondary/i.test(message))) {
+  const combinedText = `${message}\n${stdout}`;
+  const isRateLimitSignal =
+    /rate[\s-]?limit|x-ratelimit-remaining:\s*0\b|secondary\s+rate\s+limit|abuse\s+detection/i.test(combinedText);
+  if (status === 429 || (status === 403 && isRateLimitSignal)) {
     return new GitHubApiError(message, { errorType: 'rate_limit', status, endpoint });
   }
   if (status === 403) {
-    return new GitHubApiError(message, { errorType: 'rate_limit', status: 403, endpoint });
+    return new GitHubApiError(message, { errorType: 'forbidden', status: 403, endpoint });
   }
   if (status !== null && status >= 500 && status <= 599) {
     return new GitHubApiError(message, { errorType: 'server_error', status, endpoint });
@@ -92,10 +97,28 @@ export function parseLinkHeader(linkHeader) {
 }
 
 function normalizeEndpoint(urlOrEndpoint) {
-  if (urlOrEndpoint.startsWith('https://api.github.com/')) {
-    return urlOrEndpoint.slice('https://api.github.com/'.length);
+  let ep = String(urlOrEndpoint || '').trim();
+  if (ep.startsWith('https://api.github.com/')) {
+    ep = ep.slice('https://api.github.com/'.length);
+  } else if (ep.startsWith('http://api.github.com/')) {
+    ep = ep.slice('http://api.github.com/'.length);
   }
-  return urlOrEndpoint;
+  return ep.replace(/^\/+/, '');
+}
+
+function canonicalizeEndpointKey(endpoint) {
+  const normalized = normalizeEndpoint(endpoint);
+  try {
+    const parsed = new URL(normalized.startsWith('http') ? normalized : `https://api.github.com/${normalized}`);
+    const sortedParams = [...parsed.searchParams.entries()].sort(
+      ([ka, va], [kb, vb]) => ka.localeCompare(kb) || va.localeCompare(vb),
+    );
+    const query = sortedParams.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+    const pathname = parsed.pathname.replace(/^\/+/, '');
+    return query ? `${pathname}?${query}` : pathname;
+  } catch {
+    return normalized;
+  }
 }
 
 export async function fetchPaginatedPulls(client, repo, prLimit) {
@@ -104,11 +127,26 @@ export async function fetchPaginatedPulls(client, repo, prLimit) {
   let page = 1;
   let pagesFetched = 0;
   const seen = new Set();
+  const visitedEndpoints = new Set();
   const pulls = [];
   const errors = [];
   let shortfallReason = null;
 
   while (pulls.length < prLimit && endpoint) {
+    const endpointKey = canonicalizeEndpointKey(endpoint);
+    if (visitedEndpoints.has(endpointKey)) {
+      errors.push({
+        pr_number: null,
+        endpoint,
+        error_type: 'pagination_cycle',
+        status: null,
+        message: `Pagination cycle detected: repeated endpoint (${endpoint})`,
+      });
+      shortfallReason = 'pagination_cycle';
+      break;
+    }
+    visitedEndpoints.add(endpointKey);
+
     let res;
     try {
       res = await client.requestJson(endpoint);
@@ -146,12 +184,26 @@ export async function fetchPaginatedPulls(client, repo, prLimit) {
     }
 
     pagesFetched += 1;
+    let addedOnPage = 0;
     for (const pr of items) {
       if (pr && !seen.has(pr.number)) {
         seen.add(pr.number);
         pulls.push(pr);
+        addedOnPage += 1;
         if (pulls.length >= prLimit) break;
       }
+    }
+
+    if (items.length > 0 && addedOnPage === 0) {
+      errors.push({
+        pr_number: null,
+        endpoint,
+        error_type: 'pagination_cycle',
+        status: res?.status ?? 200,
+        message: `Pagination stalled: page yielded 0 new unique PRs (${endpoint})`,
+      });
+      shortfallReason = 'pagination_cycle';
+      break;
     }
 
     if (pulls.length >= prLimit || items.length === 0) break;
@@ -159,7 +211,19 @@ export async function fetchPaginatedPulls(client, repo, prLimit) {
     const linkHeader = res?.headers?.link || res?.headers?.Link || '';
     const links = parseLinkHeader(linkHeader);
     if (links.next) {
-      endpoint = normalizeEndpoint(links.next);
+      const nextEndpoint = normalizeEndpoint(links.next);
+      if (visitedEndpoints.has(canonicalizeEndpointKey(nextEndpoint))) {
+        errors.push({
+          pr_number: null,
+          endpoint: nextEndpoint,
+          error_type: 'pagination_cycle',
+          status: res?.status ?? 200,
+          message: `Pagination cycle detected: repeated rel="next" endpoint (${nextEndpoint})`,
+        });
+        shortfallReason = 'pagination_cycle';
+        break;
+      }
+      endpoint = nextEndpoint;
       page += 1;
     } else if (linkHeader) {
       break;

@@ -81,8 +81,9 @@ export async function runCli(
     }
     if (rep.completeness?.exceeds_skip_threshold) {
       thresholdExceeded = true;
+      const skippedDenominator = rep.completeness.skipped_denominator ?? rep.completeness.detail_targets;
       stderr(
-        `[CausalDamper] INCOMPLETE REPORT for ${r}: skipped ${rep.completeness.skipped_prs}/${rep.completeness.detail_targets} PRs (${rep.completeness.skipped_pct}% > ${rep.completeness.skip_threshold_pct}% threshold).`,
+        `[CausalDamper] INCOMPLETE REPORT for ${r}: skipped ${rep.completeness.skipped_prs}/${skippedDenominator} PRs (${rep.completeness.skipped_pct}% > ${rep.completeness.skip_threshold_pct}% threshold).`,
       );
     }
   }

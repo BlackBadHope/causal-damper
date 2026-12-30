@@ -141,17 +141,75 @@ export async function analyzeRepo(
             hunks: detailedHunks.map((h) => h.newRange),
           };
         });
-      const humanApprovers = new Set();
+      const DECISIVE_REVIEW_STATES = new Set(['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED']);
+      const orderedReviews = reviews
+        .map((review, index) => {
+          const rawTs = review?.submitted_at || review?.created_at || null;
+          const ts = rawTs ? Date.parse(rawTs) : NaN;
+          return { review, index, ts: Number.isFinite(ts) ? ts : null };
+        })
+        .sort((a, b) => {
+          if (a.ts !== null && b.ts !== null && a.ts !== b.ts) {
+            return a.ts - b.ts;
+          }
+          return a.index - b.index;
+        });
+      const latestHumanDecision = new Map();
       const botReviewers = new Set();
-      for (const r of reviews) {
+      const authorLower = String(pr.author || '').toLowerCase();
+      for (const { review: r } of orderedReviews) {
+        if (!r || typeof r !== 'object') continue;
         const login = r.user?.login || '';
-        if (isBotUser(r.user)) botReviewers.add(login);
-        else if (r.state === 'APPROVED' && login !== pr.author) humanApprovers.add(login);
+        if (!login) continue;
+        if (isBotUser(r.user)) {
+          botReviewers.add(login);
+          continue;
+        }
+        const loginLower = login.toLowerCase();
+        if (loginLower === authorLower) continue;
+        const state = String(r.state || '').toUpperCase();
+        if (DECISIVE_REVIEW_STATES.has(state)) {
+          latestHumanDecision.set(loginLower, state);
+        }
       }
-      pr.human_approvals = humanApprovers.size;
+      let humanApprovals = 0;
+      for (const state of latestHumanDecision.values()) {
+        if (state === 'APPROVED') humanApprovals += 1;
+      }
+      pr.human_approvals = humanApprovals;
       pr.bot_reviews = botReviewers.size;
       if (shouldCheckCi) {
-        pr.ci_state = evaluateCiState(checkRunsRes?.data, statusRes?.data).state;
+        const checkRunsData = checkRunsRes?.data;
+        const statusData = statusRes?.data;
+        const validCheckRuns =
+          checkRunsData !== null &&
+          typeof checkRunsData === 'object' &&
+          !Array.isArray(checkRunsData) &&
+          Array.isArray(checkRunsData.check_runs);
+        const validStatus =
+          statusData !== null &&
+          typeof statusData === 'object' &&
+          !Array.isArray(statusData) &&
+          Array.isArray(statusData.statuses);
+        if (!validCheckRuns) {
+          throw classifyGhError(
+            Object.assign(new Error('Expected object payload with check_runs array for commit check-runs'), {
+              errorType: 'invalid_json',
+              status: checkRunsRes?.status ?? 200,
+            }),
+            checkRunsEndpoint,
+          );
+        }
+        if (!validStatus) {
+          throw classifyGhError(
+            Object.assign(new Error('Expected object payload with statuses array for commit status'), {
+              errorType: 'invalid_json',
+              status: statusRes?.status ?? 200,
+            }),
+            statusEndpoint,
+          );
+        }
+        pr.ci_state = evaluateCiState(checkRunsData, statusData).state;
       }
       pr.detail_fetched = true;
     } catch (err) {
@@ -170,8 +228,9 @@ export async function analyzeRepo(
   });
 
   const failedDetailTargets = detailTargets.filter((p) => p.detail_failed);
-  const paginationMissing =
-    pagination.shortfallReason === 'api_error' ? Math.max(1, prLimit - prs.length) : 0;
+  const hasPaginationError =
+    Boolean(pagination.shortfallReason) && pagination.shortfallReason !== 'repo_exhausted';
+  const paginationMissing = hasPaginationError ? Math.max(1, prLimit - prs.length) : 0;
   const skippedPrs = failedDetailTargets.length + paginationMissing;
   const detailDenominator = detailTargets.length;
   const detailExceeds =
@@ -180,9 +239,11 @@ export async function analyzeRepo(
     paginationMissing > 0 && paginationMissing * 100 > prLimit * skipThresholdPct;
   const effectiveDenominator =
     paginationMissing > 0 ? Math.max(prLimit, detailDenominator) : detailDenominator;
+  const combinedExceeds =
+    effectiveDenominator > 0 && skippedPrs * 100 > effectiveDenominator * skipThresholdPct;
   const skippedPct =
     effectiveDenominator > 0 ? Number(((skippedPrs / effectiveDenominator) * 100).toFixed(1)) : 0;
-  const exceedsSkipThreshold = detailExceeds || paginationExceeds;
+  const exceedsSkipThreshold = detailExceeds || paginationExceeds || combinedExceeds;
   const incomplete = skippedPrs > 0 || apiErrors.length > 0;
 
   const detailed = detailTargets
@@ -323,6 +384,7 @@ export async function analyzeRepo(
       detail_targets: detailDenominator,
       detail_succeeded: detailTargets.filter((p) => p.detail_fetched).length,
       skipped_prs: skippedPrs,
+      skipped_denominator: effectiveDenominator,
       skipped_pct: skippedPct,
       skip_threshold_pct: skipThresholdPct,
       exceeds_skip_threshold: exceedsSkipThreshold,

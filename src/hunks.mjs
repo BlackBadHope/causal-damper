@@ -37,6 +37,14 @@ export function hunksOverlap(rA, rB, pad = 5) {
 function projectPoint(line, sortedHunks) {
   let offset = 0;
   for (const h of sortedHunks) {
+    if (h.oldLen === 0) {
+      if (h.oldStart === 0 || h.oldStart < line) {
+        offset += h.delta;
+      } else {
+        break;
+      }
+      continue;
+    }
     const oldEnd = h.oldStart + h.oldLen;
     if (oldEnd <= line) {
       offset += h.delta;
@@ -57,7 +65,8 @@ export function projectRangesForward(ranges, interveningHunksList = []) {
     const sorted = [...hunks].sort((a, b) => a.oldStart - b.oldStart);
     current = current.map(([s, e]) => {
       const ns = projectPoint(s, sorted);
-      const ne = Math.max(ns + 1, projectPoint(e, sorted));
+      const lastLine = e > s ? e - 1 : s;
+      const ne = Math.max(ns + 1, projectPoint(lastLine, sorted) + 1);
       return [ns, ne];
     });
   }
