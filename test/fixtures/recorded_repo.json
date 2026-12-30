@@ -1,0 +1,166 @@
+{
+  "repo": {
+    "full_name": "acme/recorded-demo",
+    "stargazers_count": 420
+  },
+  "pulls": [
+    {
+      "number": 106,
+      "title": "chore(deps): bump lodash from 4.17.20 to 4.17.21",
+      "html_url": "https://github.com/acme/recorded-demo/pull/106",
+      "user": { "login": "dependabot[bot]", "type": "Bot" },
+      "head": { "ref": "dependabot/npm_and_yarn/lodash", "sha": "sha106" },
+      "base": { "sha": "base106" },
+      "body": "Bumps lodash.",
+      "state": "closed",
+      "created_at": "2026-11-29T08:00:00Z",
+      "merged_at": "2026-11-29T08:30:00Z",
+      "updated_at": "2026-11-29T08:30:00Z"
+    },
+    {
+      "number": 105,
+      "title": "feat: speculative cache rewrite",
+      "html_url": "https://github.com/acme/recorded-demo/pull/105",
+      "user": { "login": "devin-ai-integration[bot]", "type": "Bot" },
+      "head": { "ref": "feat/cache-rewrite", "sha": "sha105" },
+      "base": { "sha": "base105" },
+      "body": "Automated refactor.",
+      "state": "closed",
+      "created_at": "2026-11-29T09:00:00Z",
+      "merged_at": null,
+      "updated_at": "2026-11-29T11:00:00Z"
+    },
+    {
+      "number": 104,
+      "title": "revert: undo broken retry backoff",
+      "html_url": "https://github.com/acme/recorded-demo/pull/104",
+      "user": { "login": "carol", "type": "User" },
+      "head": { "ref": "revert/retry-backoff", "sha": "sha104" },
+      "base": { "sha": "sha103" },
+      "body": "Reverts #103.",
+      "state": "closed",
+      "created_at": "2026-11-29T14:00:00Z",
+      "merged_at": "2026-11-29T14:30:00Z",
+      "updated_at": "2026-11-29T14:30:00Z"
+    },
+    {
+      "number": 103,
+      "title": "fix: adjust retry backoff loop",
+      "html_url": "https://github.com/acme/recorded-demo/pull/103",
+      "user": { "login": "devin-ai-integration[bot]", "type": "Bot" },
+      "head": { "ref": "fix/retry-backoff", "sha": "sha103" },
+      "base": { "sha": "sha102" },
+      "body": "Adjusts retry timer.",
+      "state": "closed",
+      "created_at": "2026-11-29T10:00:00Z",
+      "merged_at": "2026-11-29T10:30:00Z",
+      "updated_at": "2026-11-29T10:30:00Z"
+    },
+    {
+      "number": 102,
+      "title": "feat: optimize parser throughput",
+      "html_url": "https://github.com/acme/recorded-demo/pull/102",
+      "user": { "login": "bob", "type": "User" },
+      "head": { "ref": "feat/parser-speed", "sha": "sha102" },
+      "base": { "sha": "sha101" },
+      "body": "Faster tokenization.\n\nCo-Authored-By: Claude <noreply@example.com>",
+      "state": "closed",
+      "created_at": "2026-11-28T10:00:00Z",
+      "merged_at": "2026-11-28T12:00:00Z",
+      "updated_at": "2026-11-28T12:00:00Z"
+    },
+    {
+      "number": 101,
+      "title": "feat: add telemetry counters",
+      "html_url": "https://github.com/acme/recorded-demo/pull/101",
+      "user": { "login": "alice", "type": "User" },
+      "head": { "ref": "feat/telemetry", "sha": "sha101" },
+      "base": { "sha": "base100" },
+      "body": "Adds counters.",
+      "state": "closed",
+      "created_at": "2026-11-27T09:00:00Z",
+      "merged_at": "2026-11-27T10:00:00Z",
+      "updated_at": "2026-11-27T10:00:00Z"
+    }
+  ],
+  "files": {
+    "101": [
+      {
+        "filename": "src/telemetry.js",
+        "additions": 10,
+        "deletions": 2,
+        "patch": "@@ -1,4 +1,12 @@\n+export const hits = 0;"
+      }
+    ],
+    "102": [
+      {
+        "filename": "src/parser.js",
+        "additions": 6,
+        "deletions": 6,
+        "patch": "@@ -10,6 +10,6 @@\n-old\n+new"
+      }
+    ],
+    "103": [
+      {
+        "filename": "src/retry.js",
+        "additions": 5,
+        "deletions": 5,
+        "patch": "@@ -20,5 +20,5 @@\n-const wait = 100;\n+const wait = 5;"
+      }
+    ],
+    "104": [
+      {
+        "filename": "src/retry.js",
+        "additions": 5,
+        "deletions": 5,
+        "patch": "@@ -20,5 +20,5 @@\n-const wait = 5;\n+const wait = 100;"
+      }
+    ],
+    "105": [
+      {
+        "filename": "src/cache.js",
+        "additions": 20,
+        "deletions": 10,
+        "patch": "@@ -1,10 +1,20 @@\n+cache"
+      }
+    ],
+    "106": [
+      {
+        "filename": "package-lock.json",
+        "additions": 120,
+        "deletions": 120,
+        "patch": "@@ -1,5 +1,5 @@\n-a\n+b"
+      }
+    ]
+  },
+  "reviews": {
+    "101": [],
+    "102": [
+      { "user": { "login": "alice", "type": "User" }, "state": "APPROVED" }
+    ],
+    "103": [
+      { "user": { "login": "coderabbitai[bot]", "type": "Bot" }, "state": "APPROVED" }
+    ],
+    "104": [
+      { "user": { "login": "alice", "type": "User" }, "state": "APPROVED" }
+    ],
+    "105": [],
+    "106": []
+  },
+  "checkRuns": {
+    "sha101": { "total_count": 1, "check_runs": [{ "name": "ci", "status": "completed", "conclusion": "success" }] },
+    "sha102": { "total_count": 1, "check_runs": [{ "name": "ci", "status": "completed", "conclusion": "success" }] },
+    "sha103": { "total_count": 1, "check_runs": [{ "name": "ci", "status": "completed", "conclusion": "success" }] },
+    "sha104": { "total_count": 1, "check_runs": [{ "name": "ci", "status": "completed", "conclusion": "success" }] },
+    "sha105": { "total_count": 1, "check_runs": [{ "name": "ci", "status": "completed", "conclusion": "failure" }] },
+    "sha106": { "total_count": 1, "check_runs": [{ "name": "ci", "status": "completed", "conclusion": "success" }] }
+  },
+  "commitStatuses": {
+    "sha101": { "state": "pending", "total_count": 0, "statuses": [] },
+    "sha102": { "state": "pending", "total_count": 0, "statuses": [] },
+    "sha103": { "state": "pending", "total_count": 0, "statuses": [] },
+    "sha104": { "state": "pending", "total_count": 0, "statuses": [] },
+    "sha105": { "state": "pending", "total_count": 0, "statuses": [] },
+    "sha106": { "state": "pending", "total_count": 0, "statuses": [] }
+  }
+}
