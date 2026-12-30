@@ -41,7 +41,7 @@ export const EXACT_CODING_AGENT_BOT_LOGINS = new Set([
   'github-actions[bot]',
 ]);
 
-export const AI_REF_RE = /(^|\/|-|_)(copilot|devin|claude|codex|cursor|opencode|openhands|autofix|swe-agent)(\/|-|_|$)/i;
+export const WEAK_AGENT_BRANCH_PREFIX_RE = /^(copilot|devin|claude|codex|cursor|opencode|openhands|autofix|swe-agent)\//i;
 export const AI_BODY_RE = /(co-authored-by:.*(claude|copilot|codex|gemini|cursor|devin|opencode|anthropic|openai)|generated (with|by) (claude|codex|copilot|cursor|devin|opencode|ai)|🤖 generated with)/i;
 export const FIX_TITLE_RE = /\b(fix|hotfix|revert|rollback|ci|lint|flaky|retry|format|typecheck|build|broken|oops|followup|follow-up)\b/i;
 export const REVERT_RE = /(^revert\b|\brevert\s+["'#]|\brollback\b)/i;
@@ -67,14 +67,24 @@ export function isNoiseFile(filename) {
   return NOISE_FILE_RE.test(filename || '');
 }
 
+export function detectWeakBranchSignal(ref, repoName = '') {
+  if (!ref || typeof ref !== 'string') return null;
+  const repoSlug = (repoName.split('/')[1] || '').toLowerCase();
+  const match = ref.match(WEAK_AGENT_BRANCH_PREFIX_RE);
+  if (!match) return null;
+  if (match[1].toLowerCase() === repoSlug) return null;
+  return `branch:${ref}`;
+}
+
 export function classifyAuthor(pr, repoName = '') {
   const login = pr.user?.login || 'unknown';
   const loginLower = login.toLowerCase();
   const ref = pr.head?.ref || '';
   const body = (pr.body || '').slice(0, 4000);
+  const weakBranchSignal = detectWeakBranchSignal(ref, repoName);
 
   if (EXACT_DEP_OR_MIRROR_BOT_LOGINS.has(loginLower)) {
-    return { kind: 'dep_or_mirror_bot', signal: `mirror_dep:${login}` };
+    return { kind: 'dep_or_mirror_bot', signal: `mirror_dep:${login}`, weak_branch_signal: weakBranchSignal };
   }
   if (isBotUser(pr.user)) {
     const reason =
@@ -83,15 +93,10 @@ export function classifyAuthor(pr, repoName = '') {
         : loginLower.endsWith('[bot]')
           ? `bot_suffix:${login}`
           : `allowlist:${login}`;
-    return { kind: 'coding_agent_bot', signal: reason };
+    return { kind: 'coding_agent_bot', signal: reason, weak_branch_signal: weakBranchSignal };
   }
   if (AI_BODY_RE.test(body)) {
-    return { kind: 'ai_agent_signal', signal: 'body:ai_attribution' };
+    return { kind: 'ai_agent_signal', signal: 'body:ai_attribution', weak_branch_signal: weakBranchSignal };
   }
-  const repoSlug = (repoName.split('/')[1] || '').toLowerCase();
-  const refMatch = ref.match(AI_REF_RE);
-  if (refMatch && refMatch[2].toLowerCase() !== repoSlug) {
-    return { kind: 'ai_agent_signal', signal: `branch:${ref}` };
-  }
-  return { kind: 'human_or_untagged', signal: 'none' };
+  return { kind: 'human_or_untagged', signal: 'none', weak_branch_signal: weakBranchSignal };
 }

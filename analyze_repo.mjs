@@ -18,7 +18,14 @@ export {
   parseLinkHeader,
   fetchPaginatedPulls,
 } from './src/github-client.mjs';
-export { classifyAuthor, isBotUser, isFixLikeTitle, isNoiseFile, isRevertTitle } from './src/classifier.mjs';
+export {
+  classifyAuthor,
+  detectWeakBranchSignal,
+  isBotUser,
+  isFixLikeTitle,
+  isNoiseFile,
+  isRevertTitle,
+} from './src/classifier.mjs';
 export { parseHunkRanges, hunksOverlap } from './src/hunks.mjs';
 export { analyzeRepo, runWithPool } from './src/metrics.mjs';
 export { formatCliSummary, buildJsonEnvelope } from './src/report.mjs';

@@ -41,6 +41,7 @@ export async function analyzeRepo(
       author_type: pr.user?.type || 'User',
       agent_class: auth.kind,
       agent_signal: auth.signal,
+      weak_branch_signal: auth.weak_branch_signal || null,
       branch: pr.head?.ref || '',
       head_sha: pr.head?.sha || null,
       base_sha: pr.base?.sha || null,
@@ -202,6 +203,8 @@ export async function analyzeRepo(
   const depMirrorPrs = enriched.filter((p) => p.agent_class === 'dep_or_mirror_bot');
   const agentMerged = agentPrs.filter((p) => p.merged);
   const agentAbandoned = agentPrs.filter((p) => p.closed_unmerged);
+  const weakBranchPrs = enriched.filter((p) => Boolean(p.weak_branch_signal));
+  const weakBranchOnlyPrs = weakBranchPrs.filter((p) => p.agent_class === 'human_or_untagged');
   const reverts = enriched.filter((p) => p.is_revert);
 
   const detailedMerged = detailed.filter(
@@ -266,6 +269,8 @@ export async function analyzeRepo(
       agent_share_pct: totalPrs > 0 ? Number(((agentPrs.length / totalPrs) * 100).toFixed(1)) : 0,
       coding_agent_bot_prs: enriched.filter((p) => p.agent_class === 'coding_agent_bot').length,
       ai_attributed_prs: enriched.filter((p) => p.agent_class === 'ai_agent_signal').length,
+      weak_branch_signal_prs: weakBranchPrs.length,
+      weak_branch_signal_only_prs: weakBranchOnlyPrs.length,
       dep_or_mirror_bot_prs: depMirrorPrs.length,
       agent_merged: agentMerged.length,
       agent_closed_unmerged: agentAbandoned.length,
