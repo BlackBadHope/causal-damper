@@ -41,6 +41,14 @@ export async function runCli(
     stderr('Usage: node analyze_repo.mjs <owner/repo> [owner/repo2 ...] [--prs 60] [--detail 30] [--out file.json]');
     return 1;
   }
+  if (!Number.isInteger(parsed.prLimit) || parsed.prLimit <= 0) {
+    stderr(`Invalid --prs value: must be a positive integer (received ${parsed.prLimit}).`);
+    return 1;
+  }
+  if (!Number.isInteger(parsed.detailLimit) || parsed.detailLimit < 0) {
+    stderr(`Invalid --detail value: must be a non-negative integer (received ${parsed.detailLimit}).`);
+    return 1;
+  }
   const reports = [];
   let thresholdExceeded = false;
   for (const r of parsed.repos) {

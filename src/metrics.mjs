@@ -1,4 +1,4 @@
-import { classifyGhError, createGhClient } from './github-client.mjs';
+import { classifyGhError, createGhClient, fetchPaginatedPulls } from './github-client.mjs';
 import { classifyAuthor, isBotUser, isFixLikeTitle, isNoiseFile, isRevertTitle } from './classifier.mjs';
 import { hunksOverlap, parseHunkRanges } from './hunks.mjs';
 
@@ -26,9 +26,8 @@ export async function analyzeRepo(
   } = {},
 ) {
   const { data: repoInfo } = await apiClient.requestJson(`repos/${repo}`);
-  const { data: prs } = await apiClient.requestJson(
-    `repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=${Math.min(100, prLimit)}`,
-  );
+  const pagination = await fetchPaginatedPulls(apiClient, repo, prLimit);
+  const prs = pagination.pulls;
 
   const enriched = prs.map((pr) => {
     const auth = classifyAuthor(pr, repo);
@@ -68,7 +67,7 @@ export async function analyzeRepo(
     ...enriched.filter((p) => p.agent_class === 'human_or_untagged' && !p.is_revert && !p.merged),
   ].slice(0, detailLimit);
 
-  const apiErrors = [];
+  const apiErrors = [...pagination.errors];
 
   await runWithPool(detailTargets, concurrency, async (pr) => {
     const filesEndpoint = `repos/${repo}/pulls/${pr.number}/files?per_page=100`;
@@ -122,12 +121,19 @@ export async function analyzeRepo(
   });
 
   const failedDetailTargets = detailTargets.filter((p) => p.detail_failed);
-  const skippedPrs = failedDetailTargets.length;
+  const paginationMissing =
+    pagination.shortfallReason === 'api_error' ? Math.max(1, prLimit - prs.length) : 0;
+  const skippedPrs = failedDetailTargets.length + paginationMissing;
   const detailDenominator = detailTargets.length;
+  const detailExceeds =
+    detailDenominator > 0 && failedDetailTargets.length * 100 > detailDenominator * skipThresholdPct;
+  const paginationExceeds =
+    paginationMissing > 0 && paginationMissing * 100 > prLimit * skipThresholdPct;
+  const effectiveDenominator =
+    paginationMissing > 0 ? Math.max(prLimit, detailDenominator) : detailDenominator;
   const skippedPct =
-    detailDenominator > 0 ? Number(((skippedPrs / detailDenominator) * 100).toFixed(1)) : 0;
-  const exceedsSkipThreshold =
-    detailDenominator > 0 && skippedPrs * 100 > detailDenominator * skipThresholdPct;
+    effectiveDenominator > 0 ? Number(((skippedPrs / effectiveDenominator) * 100).toFixed(1)) : 0;
+  const exceedsSkipThreshold = detailExceeds || paginationExceeds;
   const incomplete = skippedPrs > 0 || apiErrors.length > 0;
 
   const detailed = detailTargets
@@ -245,7 +251,11 @@ export async function analyzeRepo(
       api_errors: apiErrors,
     },
     sample: {
+      requested_prs: prLimit,
       total_prs_fetched: totalPrs,
+      pages_fetched: pagination.pagesFetched,
+      fewer_than_requested: pagination.fewerThanRequested,
+      shortfall_reason: pagination.shortfallReason,
       detailed_prs_with_diffs: detailed.length,
       merged_in_sample: mergedPrs.length,
       closed_unmerged_in_sample: closedUnmergedPrs.length,
